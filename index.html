@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="description" content="Hệ thống điểm danh danh sách BOSS, đồng bộ trực tiếp hai chiều với Google Sheets.">
+  <title>LINK ĐIỂM DANH BOSS</title>
+
+  <!-- Open Graph / Zalo / LINE / Facebook Meta Tags -->
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="LINK ĐIỂM DANH BOSS">
+  <meta property="og:site_name" content="LINK ĐIỂM DANH BOSS">
+  <meta property="og:description" content="Hệ thống điểm danh danh sách BOSS, đồng bộ trực tiếp hai chiều với Google Sheets.">
+
+  <!-- Twitter Meta Tags -->
+  <meta name="twitter:card" content="summary">
+  <meta name="twitter:title" content="LINK ĐIỂM DANH BOSS">
+  <meta name="twitter:description" content="Hệ thống điểm danh danh sách BOSS, đồng bộ trực tiếp hai chiều với Google Sheets.">
+
+  <!-- Chống lưu đệm trình duyệt để đảm bảo đồng bộ tức thì giữa các thiết bị -->
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <meta http-equiv="Pragma" content="no-cache">
+  <meta http-equiv="Expires" content="0">
+
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+  <link rel="stylesheet" href="style.css?v=20260913_time_v1">
+</head>
+<body>
+  <div class="app-container">
+    <!-- HEADER -->
+    <header class="app-header">
+      <div class="header-brand">
+        <div class="brand-icon">
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M9 11l3 3L22 4"></path>
+            <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path>
+          </svg>
+        </div>
+        <div>
+          <h1 class="brand-title">Bảng Điểm Danh BOSS</h1>
+          <p class="brand-subtitle">Đồng bộ hai chiều với Google Sheets • Copy tag @MãNV 1 chạm</p>
+        </div>
+      </div>
+
+      <div class="header-meta">
+        <!-- Live Google Sheet Sync Status (ẨN THEO YÊU CẦU) -->
+        <div class="cloud-status-badge" id="sheet-status-badge" style="display: none !important;">
+          <span class="status-dot online" id="status-dot"></span>
+          <span class="status-text" id="status-text">Google Sheet: Đã Kết Nối</span>
+        </div>
+
+        <button class="btn btn-secondary btn-sm" id="btn-sync-now" style="display: none !important;">
+          🔄 Đồng Bộ
+        </button>
+
+        <button class="btn btn-secondary btn-sm" id="btn-open-sheet-modal" style="display: none !important;">
+          ⚙️ Cài Đặt Sheet
+        </button>
+
+        <div class="realtime-clock">
+          <span class="clock-time" id="clock-time">00:00:00</span>
+          <span class="clock-date" id="clock-date">Thứ Tư, 09/09/2026</span>
+        </div>
+      </div>
+    </header>
+
+    <!-- CHỈ LẤY DANH SÁCH BOSS (ĐÃ ẨN TAB CHUYỂN ĐỔI THEO YÊU CẦU) -->
+
+    <!-- STATS SUMMARY (ẨN THEO YÊU CẦU) -->
+    <section class="stats-grid" style="display: none;">
+      <div class="stat-card total">
+        <div class="stat-content">
+          <span class="stat-label">Tổng Danh Sách</span>
+          <span class="stat-value" id="stat-total">0</span>
+        </div>
+        <div class="stat-icon" id="stat-category-icon">👥</div>
+      </div>
+
+      <div class="stat-card checked">
+        <div class="stat-content">
+          <span class="stat-label">Đã Điểm Danh</span>
+          <span class="stat-value" id="stat-checked">0</span>
+        </div>
+        <div class="stat-icon">✅</div>
+      </div>
+
+      <div class="stat-card unchecked">
+        <div class="stat-content">
+          <span class="stat-label">Chưa Điểm Danh</span>
+          <span class="stat-value" id="stat-unchecked">0</span>
+        </div>
+        <div class="stat-icon">⏳</div>
+      </div>
+
+      <div class="stat-card rate">
+        <div class="stat-content">
+          <span class="stat-label">Tiến Độ Chuyên Cần</span>
+          <span class="stat-value" id="stat-rate">0%</span>
+        </div>
+        <div class="stat-icon">📈</div>
+      </div>
+    </section>
+
+    <!-- MAIN PANEL -->
+    <main class="panel-card">
+      <!-- Toolbar Controls: 3 nút trên 1 hàng ngang duy nhất -->
+      <div class="panel-toolbar">
+        <div class="toolbar-actions">
+          <button class="btn btn-primary" id="btn-check-all">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"></polyline></svg>
+            Check Tất Cả
+          </button>
+
+          <button class="btn btn-secondary" id="btn-uncheck-all" title="Bỏ check toàn bộ">
+            🔄 Bỏ Check
+          </button>
+
+          <button class="btn btn-warning" id="btn-copy-uncheck-tags" title="Copy danh sách @tag của các Boss chưa điểm danh để nhắc nhở trên Zalo">
+            📢 Copy Tag Chưa Check
+          </button>
+        </div>
+      </div>
+
+      <!-- BẢNG ĐIỂM DANH CHÍNH -->
+      <div class="table-responsive">
+        <table class="attendance-table" id="attendance-table">
+          <thead>
+            <tr>
+              <th class="col-stt">STT</th>
+              <th class="col-boss" id="th-name-column">BOSS</th>
+              <th class="col-check">CHECK</th>
+              <th class="col-time" id="th-time-column">TIME</th>
+            </tr>
+          </thead>
+          <tbody id="attendance-table-body">
+            <!-- Render tự động từ Javascript & Google Sheets -->
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Khi không tìm thấy kết quả -->
+      <div class="empty-state" id="empty-state" style="display: none;">
+        <div class="empty-icon">🔍</div>
+        <h3>Không tìm thấy Boss phù hợp</h3>
+        <p>Thử tìm kiếm với từ khoá khác hoặc thêm mới Boss.</p>
+      </div>
+
+      <!-- FOOTER ACTIONS: XUẤT CSV & SAO LƯU (ẨN THEO YÊU CẦU) -->
+      <div class="table-footer-actions" style="display: none;">
+        <div class="footer-left">
+          <button class="btn btn-secondary btn-sm" id="btn-export-csv">
+            📊 Xuất File Excel (CSV)
+          </button>
+          <button class="btn btn-secondary btn-sm" id="btn-backup-data">
+            💾 Sao Lưu Dữ Liệu (JSON)
+          </button>
+        </div>
+        <div class="footer-right">
+          <span class="text-muted small">Dữ liệu được liên kết và đồng bộ trực tiếp với file Google Sheet của bạn.</span>
+        </div>
+      </div>
+    </main>
+
+    <!-- MODAL THÊM NGƯỜI MỚI -->
+    <div class="modal-backdrop" id="member-modal">
+      <div class="modal-dialog modal-dialog-sm">
+        <div class="modal-header">
+          <h3 class="modal-title" id="modal-title">Thêm Boss Mới</h3>
+          <button class="modal-close" id="btn-close-modal">&times;</button>
+        </div>
+        <form id="member-form">
+          <div class="modal-body">
+            <div class="form-group mb-3">
+              <label for="member-name">Tên & Mã Boss <span class="required">*</span></label>
+              <input type="text" id="member-name" class="form-control" placeholder="Ví dụ: Khắc_30653 hoặc Nam_171275" required>
+              <small class="form-hint">Cú pháp chuẩn: <code>Tên_MãNV</code> để tự động sinh nút tag <code>@MãNV</code></small>
+            </div>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-secondary" id="btn-cancel-modal">Huỷ Bỏ</button>
+            <button type="submit" class="btn btn-primary" id="btn-save-member">Lưu Boss</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- MODAL XÁC NHẬN XOÁ -->
+    <div class="modal-backdrop" id="delete-modal">
+      <div class="modal-dialog modal-dialog-sm">
+        <div class="modal-header">
+          <h3 class="modal-title text-danger">Xác Nhận Xoá</h3>
+          <button class="modal-close" id="btn-close-delete-modal">&times;</button>
+        </div>
+        <div class="modal-body">
+          <p>Bạn có chắc muốn xoá người này khỏi danh sách:</p>
+          <p class="delete-store-highlight" id="delete-member-name">...</p>
+          <p class="text-muted small">Thao tác này sẽ xoá dòng tương ứng trên Google Sheet.</p>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" id="btn-cancel-delete">Huỷ</button>
+          <button type="button" class="btn btn-danger" id="btn-confirm-delete">Xoá Ngay</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- MODAL CẤU HÌNH GOOGLE SHEETS -->
+    <div class="modal-backdrop" id="sheet-modal">
+      <div class="modal-dialog">
+        <div class="modal-header">
+          <h3 class="modal-title">📊 Liên Kết Google Trang Tính (Google Sheets)</h3>
+          <button class="modal-close" id="btn-close-sheet-modal">&times;</button>
+        </div>
+        <div class="modal-body">
+          <div class="form-group mb-3">
+            <label for="sheet-url-input">Google Apps Script Web App URL hiện tại:</label>
+            <input type="url" id="sheet-url-input" class="form-control" readonly>
+          </div>
+          <p class="section-desc">Hệ thống đang kết nối trực tiếp với trang <strong>"DanhSach_SieuThi"</strong> trong Google Sheet của bạn.</p>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-primary" id="btn-close-sheet-modal-btn">Đã Hiểu</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- TOAST THÔNG BÁO -->
+    <div class="toast-container" id="toast-container"></div>
+  </div>
+
+  <script src="sheet-config.js?v=20260913_time_v1"></script>
+  <script src="app.js?v=20260913_time_v1"></script>
+</body>
+</html>
