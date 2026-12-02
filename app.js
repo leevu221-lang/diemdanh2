@@ -1380,7 +1380,8 @@
     }
 
     const userInput = document.getElementById('admin-username');
-    if (userInput) userInput.focus();
+    if (userInput) userInput.value = 'admin';
+    if (passInput) passInput.focus();
   }
 
   function closeLoginModal() {
@@ -1420,7 +1421,7 @@
     const passInput = document.getElementById('admin-password');
     const errBox = document.getElementById('admin-login-error');
 
-    const username = userInput ? userInput.value : '';
+    const username = (userInput && userInput.value) || 'admin';
     const password = passInput ? passInput.value : '';
 
     const result = Auth ? Auth.login(username, password) : { ok: false, message: 'Sai tài khoản hoặc mật khẩu' };
