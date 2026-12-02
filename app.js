@@ -45,8 +45,30 @@
   ];
 
   const STORAGE_KEYS = {
-    BOSS: 'DD2_BOSS_DS_SIEUTHI_V1'
+    BOSS: 'DD2_BOSS_DS_SIEUTHI_V1',
+    SHEET_URL: 'DD2_CUSTOM_SHEET_URL_V1'
   };
+
+  // Tham chiếu đóng băng tới hệ thống phân quyền tập trung (auth.js)
+  const Auth = window.AdminAuth;
+
+  function isAdmin() {
+    return Boolean(Auth && Auth.isAdmin());
+  }
+
+  function requireAdmin() {
+    if (Auth && Auth.requireAdmin()) {
+      return true;
+    }
+    if (!Auth) {
+      showToast('⛔ Bạn không có quyền thực hiện thao tác này!', 'error');
+    }
+    return false;
+  }
+
+  // Lưu tạm ánh xạ đổi tên trong phiên nếu Apps Script phía server chưa cập nhật action updateMember
+  const localRenameOverrides = new Map();
+  let isMutatingSheet = false;
 
   const POLL_INTERVAL_MS = 15000; // Chu kỳ đồng bộ ngầm Google Sheet (15s vì Realtime Cloud đã phản hồi tức thì < 0.3s)
 
@@ -147,6 +169,29 @@
           hasChanges = true;
         }
       });
+    } else if (payload.type === 'ADD_MEMBER' && payload.item && payload.item.name) {
+      const exists = activeList.some(i => i.name === payload.item.name);
+      if (!exists) {
+        activeList.push(payload.item);
+        hasChanges = true;
+      }
+    } else if (payload.type === 'EDIT_MEMBER' && payload.oldName && payload.newName) {
+      const item = activeList.find(i => i.name === payload.oldName || String(i.row) === String(payload.row));
+      if (item && item.name !== payload.newName) {
+        item.name = payload.newName;
+        item.tag = extractTag(payload.newName);
+        hasChanges = true;
+      }
+    } else if (payload.type === 'DELETE_MEMBER' && (payload.name || payload.row)) {
+      const beforeLen = activeList.length;
+      state.bossList = activeList.filter(i =>
+        (payload.name ? i.name !== payload.name : true) &&
+        (payload.row ? String(i.row) !== String(payload.row) : true)
+      );
+      if (state.bossList.length !== beforeLen) {
+        state.bossList.forEach((it, idx) => { it.stt = idx + 1; });
+        hasChanges = true;
+      }
     }
 
     if (hasChanges) {
@@ -164,6 +209,7 @@
     currentCategory: 'BOSS',
     bossList: [],
     memberToDelete: null,
+    memberToEdit: null,
     isSyncing: false,
     lastSyncTime: 0
   };
@@ -176,15 +222,39 @@
   let pollingTimer = null;
 
   // ==========================================================================
-  // 3. KHỞI TẠO ỨNG DỤNG
+  // 3. KHỞI TẠO ỨNG DỤNG & ÁP DỤNG GIAO DIỆN THEO QUYỀN (USER / ADMIN)
   // ==========================================================================
+  function applyRoleUI() {
+    const admin = isAdmin();
+    document.body.classList.toggle('is-admin', admin);
+
+    if (!admin) {
+      closeModal();
+      closeDeleteModal();
+      closeSheetModal();
+    }
+  }
+
   function init() {
+    applyRoleUI();
     setupClock();
     setupEventListeners();
     loadLocalFallbackData();
     initRealtimeSync();
     checkAndSyncGoogleSheet(false, false);
     startSmartPolling();
+
+    if (Auth && typeof Auth.onChange === 'function') {
+      Auth.onChange((role, reason) => {
+        applyRoleUI();
+        renderTable();
+        if (reason === 'expired') {
+          showToast('Phiên đăng nhập Admin đã hết hạn. Đã chuyển về chế độ USER.', 'warning');
+        } else if (reason === 'sync-logout') {
+          showToast('Đã đăng xuất khỏi chế độ ADMIN.', 'info');
+        }
+      });
+    }
   }
 
   function loadLocalFallbackData() {
@@ -225,8 +295,20 @@
   // ==========================================================================
   // 4. KẾT NỐI VÀ ĐỒNG BỘ GOOGLE SHEETS SIÊU TỐC TỪ "DanhSach_SieuThi"
   // ==========================================================================
-  function getSheetUrl() {
+  function getDefaultSheetUrl() {
     return (window.DEFAULT_SHEET_URL || '').trim();
+  }
+
+  function getCustomSheetUrl() {
+    try {
+      return (localStorage.getItem(STORAGE_KEYS.SHEET_URL) || '').trim();
+    } catch (e) {
+      return '';
+    }
+  }
+
+  function getSheetUrl() {
+    return getCustomSheetUrl() || getDefaultSheetUrl();
   }
 
   async function checkAndSyncGoogleSheet(isManual = false, isBackground = false) {
@@ -343,10 +425,28 @@
 
   // Hợp nhất dữ liệu mới từ sheet DanhSach_SieuThi và cập nhật toàn bộ trình duyệt tức thì
   function mergeIncomingBossData(incomingList, isBackground) {
+    // Áp dụng ánh xạ đổi tên cục bộ nếu sheet chưa có action updateMember
+    incomingList.forEach(item => {
+      if (localRenameOverrides.has(item.name)) {
+        const renamedTo = localRenameOverrides.get(item.name);
+        item.sheetBossName = item.name;
+        item.name = renamedTo;
+        item.tag = extractTag(renamedTo);
+      } else {
+        // Nếu Sheet đã trả về đúng tên mới, xóa ánh xạ tạm
+        for (const [oldN, newN] of localRenameOverrides.entries()) {
+          if (newN === item.name) {
+            localRenameOverrides.delete(oldN);
+          }
+        }
+      }
+    });
+
     // Bảo toàn trạng thái người dùng vừa click trên máy này nếu request chưa gửi xong
     incomingList.forEach(item => {
-      const existing = state.bossList.find(i => i.name === item.name);
-      if (pendingSyncKeys.has(item.name)) {
+      const existing = state.bossList.find(i => i.name === item.name || (item.sheetBossName && i.sheetBossName === item.sheetBossName));
+      const syncKey = item.sheetBossName || item.name;
+      if (pendingSyncKeys.has(item.name) || pendingSyncKeys.has(syncKey)) {
         if (existing) {
           item.isChecked = existing.isChecked;
           item.checkTime = existing.checkTime;
@@ -368,16 +468,18 @@
   // ==========================================================================
 
   function queueSyncAction(item) {
+    const remoteBossName = item.sheetBossName || item.name;
     pendingSyncKeys.add(item.name);
+    pendingSyncKeys.add(remoteBossName);
 
-    const existingIdx = pendingSyncQueue.findIndex(q => q.boss === item.name);
+    const existingIdx = pendingSyncQueue.findIndex(q => q.boss === remoteBossName);
     if (existingIdx >= 0) {
       pendingSyncQueue[existingIdx].isChecked = item.isChecked;
       pendingSyncQueue[existingIdx].checkTime = item.checkTime;
       pendingSyncQueue[existingIdx].timestamp = Date.now();
     } else {
       pendingSyncQueue.push({
-        boss: item.name,
+        boss: remoteBossName,
         row: item.row,
         rows: item.rows || [item.row],
         isChecked: item.isChecked,
@@ -456,6 +558,7 @@
       if (
         isVisible && 
         !state.isSyncing && 
+        !isMutatingSheet &&
         pendingSyncQueue.length === 0 && 
         !isFlushingQueue
       ) {
@@ -581,9 +684,10 @@
     emptyState.style.display = 'none';
     table.style.display = 'table';
 
+    const adminMode = isAdmin();
+
     filtered.forEach((item, index) => {
       const isChecked = Boolean(item.isChecked);
-      const tagText = extractTag(item.name);
 
       const tr = document.createElement('tr');
       tr.setAttribute('data-boss', item.name);
@@ -591,6 +695,16 @@
       if (isChecked) {
         tr.classList.add('row-checked');
       }
+
+      const adminActionsCell = adminMode
+        ? `
+        <td class="col-admin-actions">
+          <div class="admin-row-actions">
+            <button type="button" class="btn-row-action btn-edit-row" data-row="${item.row}" data-boss="${escapeHtml(item.name)}" title="Sửa Boss" aria-label="Sửa ${escapeHtml(item.name)}">✏️</button>
+            <button type="button" class="btn-row-action btn-delete-row" data-row="${item.row}" data-boss="${escapeHtml(item.name)}" title="Xoá Boss" aria-label="Xoá ${escapeHtml(item.name)}">🗑️</button>
+          </div>
+        </td>`
+        : '';
 
       tr.innerHTML = `
         <td class="col-stt"><span class="stt-badge">${item.stt || (index + 1)}</span></td>
@@ -605,7 +719,7 @@
           <span class="time-badge ${isChecked && item.checkTime ? 'has-time' : 'no-time'}">
             ${isChecked && item.checkTime ? escapeHtml(item.checkTime) : '--:--:--'}
           </span>
-        </td>
+        </td>${adminActionsCell}
       `;
 
       tbody.appendChild(tr);
@@ -799,75 +913,315 @@
   }
 
   // ==========================================================================
-  // 13. THÊM / XOÁ NGƯỜI
+  // 13. QUẢN TRỊ BOSS: THÊM / SỬA / XOÁ (BẮT BUỘC QUYỀN ADMIN)
   // ==========================================================================
+  function parseBossNameParts(fullName) {
+    const trimmed = String(fullName || '').trim();
+    const lastIdx = trimmed.lastIndexOf('_');
+    if (lastIdx > 0 && lastIdx < trimmed.length - 1) {
+      return {
+        baseName: trimmed.slice(0, lastIdx).trim(),
+        code: trimmed.slice(lastIdx + 1).trim()
+      };
+    }
+    return { baseName: trimmed, code: '' };
+  }
+
+  function composeBossName(baseNameInput, codeInput) {
+    const base = String(baseNameInput || '').trim();
+    const code = String(codeInput || '').trim();
+    if (!base) return '';
+    if (!code) return base;
+    const cleanBase = base.replace(/_+$/, '').trim();
+    const cleanCode = code.replace(/^_+/, '').trim();
+    return cleanCode ? `${cleanBase}_${cleanCode}` : cleanBase;
+  }
+
+  function updateMemberPreview() {
+    const nameInput = document.getElementById('member-name');
+    const codeInput = document.getElementById('member-code');
+    const previewName = document.getElementById('member-preview-name');
+    const previewTag = document.getElementById('member-preview-tag');
+    if (!nameInput || !previewName || !previewTag) return;
+
+    const finalName = composeBossName(nameInput.value, codeInput ? codeInput.value : '');
+    previewName.textContent = finalName || '---';
+    previewTag.textContent = finalName ? extractTag(finalName) : '@';
+  }
+
   function openAddModal() {
-    document.getElementById('member-form').reset();
-    document.getElementById('modal-title').textContent = `Thêm Mới Vào Sheet "DanhSach_SieuThi"`;
-    document.getElementById('member-modal').classList.add('open');
-    document.getElementById('member-name').focus();
+    if (!requireAdmin()) return false;
+
+    state.memberToEdit = null;
+    const form = document.getElementById('member-form');
+    if (form) form.reset();
+    const editRowEl = document.getElementById('member-edit-row');
+    const editOldNameEl = document.getElementById('member-edit-old-name');
+    if (editRowEl) editRowEl.value = '';
+    if (editOldNameEl) editOldNameEl.value = '';
+
+    const titleEl = document.getElementById('modal-title');
+    if (titleEl) titleEl.textContent = 'Thêm Boss Mới';
+    const saveBtn = document.getElementById('btn-save-member');
+    if (saveBtn) saveBtn.textContent = 'Lưu Boss';
+
+    updateMemberPreview();
+    const modal = document.getElementById('member-modal');
+    if (modal) modal.classList.add('open');
+    const nameEl = document.getElementById('member-name');
+    if (nameEl) nameEl.focus();
+    return true;
+  }
+
+  function openEditModal(rowNumber, bossName) {
+    if (!requireAdmin()) return false;
+
+    const activeList = getActiveList();
+    const item = activeList.find(i =>
+      (bossName && i.name === bossName) ||
+      String(i.row) === String(rowNumber)
+    );
+    if (!item) {
+      showToast('Không tìm thấy Boss cần sửa!', 'error');
+      return false;
+    }
+
+    state.memberToEdit = item;
+    const parts = parseBossNameParts(item.name);
+
+    const editRowEl = document.getElementById('member-edit-row');
+    const editOldNameEl = document.getElementById('member-edit-old-name');
+    const nameEl = document.getElementById('member-name');
+    const codeEl = document.getElementById('member-code');
+
+    if (editRowEl) editRowEl.value = String(item.row || '');
+    if (editOldNameEl) editOldNameEl.value = item.name;
+    if (nameEl) nameEl.value = parts.baseName;
+    if (codeEl) codeEl.value = parts.code;
+
+    const titleEl = document.getElementById('modal-title');
+    if (titleEl) titleEl.textContent = 'Sửa Thông Tin Boss';
+    const saveBtn = document.getElementById('btn-save-member');
+    if (saveBtn) saveBtn.textContent = 'Cập Nhật Boss';
+
+    updateMemberPreview();
+    const modal = document.getElementById('member-modal');
+    if (modal) modal.classList.add('open');
+    if (nameEl) nameEl.focus();
+    return true;
   }
 
   function closeModal() {
-    document.getElementById('member-modal').classList.remove('open');
+    state.memberToEdit = null;
+    const modal = document.getElementById('member-modal');
+    if (modal) modal.classList.remove('open');
   }
 
-  function handleSaveMember(e) {
-    e.preventDefault();
-    const name = document.getElementById('member-name').value.trim();
+  function addBoss(baseNameInput, codeInput = '') {
+    if (!requireAdmin()) return false;
 
-    if (!name) {
-      showToast('Vui lòng nhập họ tên & mã NV!', 'error');
-      return;
+    const finalName = composeBossName(baseNameInput, codeInput);
+    if (!finalName) {
+      showToast('Vui lòng nhập tên Boss!', 'error');
+      return false;
     }
 
     const activeList = getActiveList();
+    const isDuplicate = activeList.some(i => i.name.toLowerCase() === finalName.toLowerCase());
+    if (isDuplicate) {
+      showToast(`Boss "${finalName}" đã tồn tại trong danh sách!`, 'warning');
+      return false;
+    }
+
     const newRow = activeList.length >= 1 ? (Math.max(...activeList.map(i => i.row || 0)) + 1) : 2;
     const newStt = activeList.length + 1;
-
-    activeList.push({
+    const newItem = {
       row: newRow,
+      rows: [newRow],
       stt: newStt,
-      name: name,
-      isChecked: false
+      name: finalName,
+      isChecked: false,
+      checkTime: '',
+      tag: extractTag(finalName)
+    };
+
+    activeList.push(newItem);
+    setActiveList(activeList);
+    closeModal();
+    renderTabs();
+    renderTable();
+    updateStats();
+    showToast(`Đã thêm "${finalName}" vào danh sách!`, 'success');
+
+    broadcastRealtimeSignal({
+      type: 'ADD_MEMBER',
+      item: newItem
     });
+
+    const sheetUrl = getSheetUrl();
+    if (sheetUrl) {
+      const sep = sheetUrl.includes('?') ? '&' : '?';
+      isMutatingSheet = true;
+      fetch(`${sheetUrl}${sep}action=addMember&sheet=DanhSach_SieuThi&name=${encodeURIComponent(finalName)}&_t=${Date.now()}`)
+        .catch(() => {})
+        .finally(() => {
+          setTimeout(() => {
+            isMutatingSheet = false;
+          }, 1500);
+        });
+    }
+
+    return true;
+  }
+
+  function editBoss(rowOrOldName, newBaseNameInput, newCodeInput = '') {
+    if (!requireAdmin()) return false;
+
+    const finalName = composeBossName(newBaseNameInput, newCodeInput);
+    if (!finalName) {
+      showToast('Vui lòng nhập tên Boss mới!', 'error');
+      return false;
+    }
+
+    const activeList = getActiveList();
+    const item = activeList.find(i =>
+      i.name === rowOrOldName ||
+      String(i.row) === String(rowOrOldName)
+    );
+    if (!item) {
+      showToast('Không tìm thấy Boss cần cập nhật!', 'error');
+      return false;
+    }
+
+    const isDuplicate = activeList.some(i => i !== item && i.name.toLowerCase() === finalName.toLowerCase());
+    if (isDuplicate) {
+      showToast(`Boss "${finalName}" đã tồn tại trong danh sách!`, 'warning');
+      return false;
+    }
+
+    const oldName = item.name;
+    const sheetOrigName = item.sheetBossName || oldName;
+
+    item.name = finalName;
+    item.tag = extractTag(finalName);
 
     setActiveList(activeList);
     closeModal();
     renderTabs();
     renderTable();
     updateStats();
-    showToast(`Đã thêm "${name}" vào danh sách!`, 'success');
+    showToast(`Đã cập nhật Boss "${oldName}" → "${finalName}"!`, 'success');
+
+    broadcastRealtimeSignal({
+      type: 'EDIT_MEMBER',
+      row: item.row,
+      oldName: oldName,
+      newName: finalName
+    });
 
     const sheetUrl = getSheetUrl();
     if (sheetUrl) {
       const sep = sheetUrl.includes('?') ? '&' : '?';
-      fetch(`${sheetUrl}${sep}action=addMember&sheet=DanhSach_SieuThi&name=${encodeURIComponent(name)}&_t=${Date.now()}`).catch(() => {});
+      const params = new URLSearchParams({
+        action: 'updateMember',
+        sheet: 'DanhSach_SieuThi',
+        oldName: sheetOrigName,
+        newName: finalName,
+        row: String(item.row || ''),
+        rows: (item.rows || [item.row]).join(','),
+        _t: String(Date.now())
+      });
+
+      isMutatingSheet = true;
+      fetch(`${sheetUrl}${sep}${params.toString()}`)
+        .then(res => res.json())
+        .then(json => {
+          if (json && json.updated === true) {
+            localRenameOverrides.delete(sheetOrigName);
+            delete item.sheetBossName;
+          } else {
+            // Giữ ánh xạ đổi tên cục bộ nếu Google Apps Script phía server chưa cập nhật action updateMember
+            localRenameOverrides.set(sheetOrigName, finalName);
+            item.sheetBossName = sheetOrigName;
+          }
+          saveLocalFallback();
+        })
+        .catch(() => {
+          localRenameOverrides.set(sheetOrigName, finalName);
+          item.sheetBossName = sheetOrigName;
+          saveLocalFallback();
+        })
+        .finally(() => {
+          setTimeout(() => {
+            isMutatingSheet = false;
+          }, 1500);
+        });
     }
+
+    return true;
   }
 
-  function promptDeleteMember(rowNumber) {
+  function handleSaveMember(e) {
+    e.preventDefault();
+    if (!requireAdmin()) {
+      closeModal();
+      return false;
+    }
+
+    const nameEl = document.getElementById('member-name');
+    const codeEl = document.getElementById('member-code');
+    const editOldNameEl = document.getElementById('member-edit-old-name');
+    const editRowEl = document.getElementById('member-edit-row');
+
+    const baseName = nameEl ? nameEl.value.trim() : '';
+    const code = codeEl ? codeEl.value.trim() : '';
+    const editTarget = (editOldNameEl && editOldNameEl.value) || (editRowEl && editRowEl.value);
+
+    if (state.memberToEdit || editTarget) {
+      return editBoss(editTarget || state.memberToEdit.row, baseName, code);
+    }
+    return addBoss(baseName, code);
+  }
+
+  function promptDeleteMember(rowNumber, bossName) {
+    if (!requireAdmin()) return false;
+
     const activeList = getActiveList();
-    const item = activeList.find(i => String(i.row) === String(rowNumber));
-    if (!item) return;
+    const item = activeList.find(i =>
+      (bossName && i.name === bossName) ||
+      String(i.row) === String(rowNumber)
+    );
+    if (!item) return false;
 
     state.memberToDelete = item;
     document.getElementById('delete-member-name').textContent = item.name;
     document.getElementById('delete-modal').classList.add('open');
+    return true;
   }
 
   function closeDeleteModal() {
     state.memberToDelete = null;
-    document.getElementById('delete-modal').classList.remove('open');
+    const modal = document.getElementById('delete-modal');
+    if (modal) modal.classList.remove('open');
   }
 
-  function confirmDeleteMember() {
-    if (!state.memberToDelete) return;
-    const row = state.memberToDelete.row;
-    const name = state.memberToDelete.name;
+  function deleteBoss(rowNumber, bossName) {
+    if (!requireAdmin()) return false;
 
     let activeList = getActiveList();
-    activeList = activeList.filter(i => String(i.row) !== String(row));
+    const targetItem = activeList.find(i =>
+      (bossName && i.name === bossName) ||
+      String(i.row) === String(rowNumber)
+    );
+    if (!targetItem) {
+      showToast('Không tìm thấy Boss cần xoá!', 'error');
+      return false;
+    }
+
+    const row = targetItem.row;
+    const name = targetItem.name;
+
+    activeList = activeList.filter(i => i !== targetItem);
     activeList.forEach((item, idx) => { item.stt = idx + 1; });
 
     setActiveList(activeList);
@@ -877,23 +1231,224 @@
     updateStats();
     showToast(`Đã xoá "${name}"!`, 'success');
 
+    broadcastRealtimeSignal({
+      type: 'DELETE_MEMBER',
+      row: row,
+      name: name
+    });
+
     const sheetUrl = getSheetUrl();
     if (sheetUrl) {
       const sep = sheetUrl.includes('?') ? '&' : '?';
-      fetch(`${sheetUrl}${sep}action=deleteMember&sheet=DanhSach_SieuThi&row=${row}&_t=${Date.now()}`).catch(() => {});
+      isMutatingSheet = true;
+      fetch(`${sheetUrl}${sep}action=deleteMember&sheet=DanhSach_SieuThi&row=${row}&_t=${Date.now()}`)
+        .catch(() => {})
+        .finally(() => {
+          setTimeout(() => {
+            isMutatingSheet = false;
+          }, 1500);
+        });
+    }
+
+    return true;
+  }
+
+  function confirmDeleteMember() {
+    if (!requireAdmin()) {
+      closeDeleteModal();
+      return false;
+    }
+    if (!state.memberToDelete) return false;
+    return deleteBoss(state.memberToDelete.row, state.memberToDelete.name);
+  }
+
+  // ==========================================================================
+  // 14. CẤU HÌNH GOOGLE SHEETS MODAL (CHỈ ADMIN)
+  // ==========================================================================
+  function updateSheetUrlHint() {
+    const hintEl = document.getElementById('sheet-url-status-hint');
+    if (!hintEl) return;
+    const customUrl = getCustomSheetUrl();
+    if (customUrl) {
+      hintEl.textContent = 'Đang dùng URL tuỳ chỉnh do Admin thiết lập.';
+    } else {
+      hintEl.textContent = 'Đang dùng URL mặc định từ cấu hình hệ thống (sheet-config.js).';
     }
   }
 
-  // ==========================================================================
-  // 14. CẤU HÌNH GOOGLE SHEETS MODAL
-  // ==========================================================================
   function openSheetModal() {
-    document.getElementById('sheet-url-input').value = getSheetUrl();
+    if (!requireAdmin()) return false;
+
+    const inputEl = document.getElementById('sheet-url-input');
+    if (inputEl) {
+      inputEl.value = getSheetUrl();
+      inputEl.removeAttribute('readonly');
+    }
+    updateSheetUrlHint();
     document.getElementById('sheet-modal').classList.add('open');
+    return true;
   }
 
   function closeSheetModal() {
-    document.getElementById('sheet-modal').classList.remove('open');
+    const modal = document.getElementById('sheet-modal');
+    if (modal) modal.classList.remove('open');
+  }
+
+  function setCustomSheetUrl(newUrl) {
+    if (!requireAdmin()) return false;
+
+    const trimmed = String(newUrl || '').trim();
+    if (!trimmed) {
+      showToast('Vui lòng nhập URL Google Apps Script hợp lệ!', 'error');
+      return false;
+    }
+
+    if (!/^https:\/\/.+/i.test(trimmed)) {
+      showToast('URL Apps Script phải bắt đầu bằng https://', 'error');
+      return false;
+    }
+
+    try {
+      if (trimmed === getDefaultSheetUrl()) {
+        localStorage.removeItem(STORAGE_KEYS.SHEET_URL);
+      } else {
+        localStorage.setItem(STORAGE_KEYS.SHEET_URL, trimmed);
+      }
+    } catch (e) {}
+
+    updateSheetUrlHint();
+    closeSheetModal();
+    showToast('Đã lưu URL Google Sheets mới! Đang đồng bộ...', 'success');
+    checkAndSyncGoogleSheet(true, false);
+    return true;
+  }
+
+  function resetSheetUrl() {
+    if (!requireAdmin()) return false;
+
+    try {
+      localStorage.removeItem(STORAGE_KEYS.SHEET_URL);
+    } catch (e) {}
+
+    const inputEl = document.getElementById('sheet-url-input');
+    if (inputEl) inputEl.value = getDefaultSheetUrl();
+    updateSheetUrlHint();
+    showToast('Đã khôi phục URL Google Sheets mặc định!', 'info');
+    checkAndSyncGoogleSheet(true, false);
+    return true;
+  }
+
+  function handleSaveSheetSettings(e) {
+    e.preventDefault();
+    if (!requireAdmin()) {
+      closeSheetModal();
+      return false;
+    }
+    const inputEl = document.getElementById('sheet-url-input');
+    return setCustomSheetUrl(inputEl ? inputEl.value : '');
+  }
+
+  function handleManualSync() {
+    if (!requireAdmin()) return false;
+    checkAndSyncGoogleSheet(true, false);
+    return true;
+  }
+
+  // ==========================================================================
+  // 14b. MODAL ĐĂNG NHẬP & ĐĂNG XUẤT ADMIN
+  // ==========================================================================
+  function openLoginModal() {
+    if (isAdmin()) {
+      showToast('Bạn đang ở chế độ ADMIN MODE.', 'info');
+      return;
+    }
+
+    const form = document.getElementById('admin-login-form');
+    if (form) form.reset();
+
+    const passInput = document.getElementById('admin-password');
+    if (passInput) passInput.type = 'password';
+    syncPasswordEyeIcons(false);
+
+    const errBox = document.getElementById('admin-login-error');
+    if (errBox) errBox.style.display = 'none';
+
+    const modal = document.getElementById('admin-login-modal');
+    if (modal) {
+      modal.classList.add('open');
+      modal.setAttribute('aria-hidden', 'false');
+    }
+
+    const userInput = document.getElementById('admin-username');
+    if (userInput) userInput.focus();
+  }
+
+  function closeLoginModal() {
+    const modal = document.getElementById('admin-login-modal');
+    if (modal) {
+      modal.classList.remove('open');
+      modal.setAttribute('aria-hidden', 'true');
+    }
+    const passInput = document.getElementById('admin-password');
+    if (passInput) {
+      passInput.value = '';
+      passInput.type = 'password';
+    }
+    syncPasswordEyeIcons(false);
+    const errBox = document.getElementById('admin-login-error');
+    if (errBox) errBox.style.display = 'none';
+  }
+
+  function syncPasswordEyeIcons(isVisible) {
+    const openIcon = document.querySelector('#btn-toggle-password .icon-eye-open');
+    const closedIcon = document.querySelector('#btn-toggle-password .icon-eye-closed');
+    if (openIcon) openIcon.style.display = isVisible ? 'none' : 'block';
+    if (closedIcon) closedIcon.style.display = isVisible ? 'block' : 'none';
+  }
+
+  function togglePasswordVisibility() {
+    const passInput = document.getElementById('admin-password');
+    if (!passInput) return;
+    const show = passInput.type === 'password';
+    passInput.type = show ? 'text' : 'password';
+    syncPasswordEyeIcons(show);
+  }
+
+  function handleLoginSubmit(e) {
+    e.preventDefault();
+    const userInput = document.getElementById('admin-username');
+    const passInput = document.getElementById('admin-password');
+    const errBox = document.getElementById('admin-login-error');
+
+    const username = userInput ? userInput.value : '';
+    const password = passInput ? passInput.value : '';
+
+    const result = Auth ? Auth.login(username, password) : { ok: false, message: 'Sai tài khoản hoặc mật khẩu' };
+
+    if (!result.ok) {
+      if (errBox) {
+        errBox.textContent = 'Sai tài khoản hoặc mật khẩu';
+        errBox.style.display = 'block';
+      }
+      if (passInput) {
+        passInput.value = '';
+        passInput.focus();
+      }
+      showToast('Sai tài khoản hoặc mật khẩu', 'error');
+      return;
+    }
+
+    closeLoginModal();
+    showToast('Đăng nhập ADMIN MODE thành công!', 'success');
+  }
+
+  function handleLogout() {
+    if (Auth) {
+      Auth.logout('manual');
+    }
+    applyRoleUI();
+    renderTable();
+    showToast('Đã đăng xuất! Chuyển về chế độ USER.', 'info');
   }
 
   // ==========================================================================
@@ -963,11 +1518,38 @@
     document.getElementById('btn-check-all').addEventListener('click', checkAll);
     document.getElementById('btn-uncheck-all').addEventListener('click', uncheckAll);
     document.getElementById('btn-copy-uncheck-tags').addEventListener('click', copyUncheckedTags);
+
+    // Sự kiện Đăng nhập / Đăng xuất Admin
+    const btnAdminLogin = document.getElementById('btn-admin-login');
+    if (btnAdminLogin) btnAdminLogin.addEventListener('click', openLoginModal);
+
+    const btnAdminLogout = document.getElementById('btn-admin-logout');
+    if (btnAdminLogout) btnAdminLogout.addEventListener('click', handleLogout);
+
+    const btnCloseLogin = document.getElementById('btn-close-login-modal');
+    if (btnCloseLogin) btnCloseLogin.addEventListener('click', closeLoginModal);
+
+    const btnCancelLogin = document.getElementById('btn-cancel-login');
+    if (btnCancelLogin) btnCancelLogin.addEventListener('click', closeLoginModal);
+
+    const btnTogglePassword = document.getElementById('btn-toggle-password');
+    if (btnTogglePassword) btnTogglePassword.addEventListener('click', togglePasswordVisibility);
+
+    const loginForm = document.getElementById('admin-login-form');
+    if (loginForm) loginForm.addEventListener('submit', handleLoginSubmit);
+
+    // Các nút quản trị (tất cả đều có kiểm tra requireAdmin bên trong hàm)
     const btnSyncNow = document.getElementById('btn-sync-now');
-    if (btnSyncNow) btnSyncNow.addEventListener('click', () => checkAndSyncGoogleSheet(true, false));
+    if (btnSyncNow) btnSyncNow.addEventListener('click', handleManualSync);
 
     const btnOpenAdd = document.getElementById('btn-open-add-modal');
     if (btnOpenAdd) btnOpenAdd.addEventListener('click', openAddModal);
+
+    const memberNameInput = document.getElementById('member-name');
+    const memberCodeInput = document.getElementById('member-code');
+    if (memberNameInput) memberNameInput.addEventListener('input', updateMemberPreview);
+    if (memberCodeInput) memberCodeInput.addEventListener('input', updateMemberPreview);
+
     document.getElementById('btn-close-modal').addEventListener('click', closeModal);
     document.getElementById('btn-cancel-modal').addEventListener('click', closeModal);
     document.getElementById('member-form').addEventListener('submit', handleSaveMember);
@@ -981,11 +1563,27 @@
     document.getElementById('btn-close-sheet-modal').addEventListener('click', closeSheetModal);
     document.getElementById('btn-close-sheet-modal-btn').addEventListener('click', closeSheetModal);
 
+    const sheetForm = document.getElementById('sheet-settings-form');
+    if (sheetForm) sheetForm.addEventListener('submit', handleSaveSheetSettings);
+
+    const btnResetSheet = document.getElementById('btn-reset-sheet-url');
+    if (btnResetSheet) btnResetSheet.addEventListener('click', resetSheetUrl);
+
     document.getElementById('btn-export-csv').addEventListener('click', exportCSV);
     document.getElementById('btn-backup-data').addEventListener('click', backupData);
 
     window.addEventListener('click', (e) => {
       if (e.target.classList.contains('modal-backdrop')) {
+        closeLoginModal();
+        closeModal();
+        closeDeleteModal();
+        closeSheetModal();
+      }
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        closeLoginModal();
         closeModal();
         closeDeleteModal();
         closeSheetModal();
@@ -1006,15 +1604,21 @@
         return;
       }
 
+      const editBtn = e.target.closest('.btn-edit-row');
+      if (editBtn) {
+        openEditModal(editBtn.dataset.row, editBtn.dataset.boss);
+        return;
+      }
+
       const deleteBtn = e.target.closest('.btn-delete-row');
       if (deleteBtn) {
-        promptDeleteMember(deleteBtn.dataset.row);
+        promptDeleteMember(deleteBtn.dataset.row, deleteBtn.dataset.boss);
       }
     });
   }
 
   // ==========================================================================
-  // 17. TIỆN ÍCH (TOAST & ESCAPE HTML)
+  // 17. TIỆN ÍCH (TOAST & ESCAPE HTML) + CÔNG KHAI HÀM CÓ BẢO VỆ QUYỀN
   // ==========================================================================
   function showToast(message, type = 'info') {
     const container = document.getElementById('toast-container');
@@ -1026,12 +1630,17 @@
     const toast = document.createElement('div');
     toast.className = `toast ${type}`;
 
+    const msgStr = String(message || '');
+    const startsWithIcon = msgStr.startsWith('⛔');
+
     let icon = 'ℹ️';
     if (type === 'success') icon = '✅';
     if (type === 'error') icon = '⚠️';
     if (type === 'warning') icon = '📢';
 
-    toast.innerHTML = `<span>${icon}</span><span>${escapeHtml(message)}</span>`;
+    toast.innerHTML = startsWithIcon
+      ? `<span>${escapeHtml(msgStr)}</span>`
+      : `<span>${icon}</span><span>${escapeHtml(msgStr)}</span>`;
     container.appendChild(toast);
 
     setTimeout(() => {
@@ -1053,6 +1662,30 @@
       .replace(/"/g, '&quot;')
       .replace(/'/g, '&#039;');
   }
+
+  // Bảo vệ các hàm quản trị nếu User cố gọi trực tiếp từ Console / DevTools
+  const guardedAdminFunctions = {
+    addBoss,
+    editBoss,
+    deleteBoss,
+    openAddModal,
+    openEditModal,
+    promptDeleteMember,
+    confirmDeleteMember,
+    openSheetModal,
+    updateSheetUrl: setCustomSheetUrl,
+    resetSheetUrl
+  };
+
+  Object.keys(guardedAdminFunctions).forEach((fnName) => {
+    try {
+      Object.defineProperty(window, fnName, {
+        value: guardedAdminFunctions[fnName],
+        writable: false,
+        configurable: false
+      });
+    } catch (e) {}
+  });
 
   document.addEventListener('DOMContentLoaded', init);
 })();

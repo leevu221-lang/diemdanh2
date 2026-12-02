@@ -156,15 +156,29 @@ body {
   transform: scale(0.97);
 }
 
-/* Ẩn các nút kết nối Sheet theo yêu cầu */
-#sheet-status-badge,
-#btn-sync-now,
-#btn-open-sheet-modal {
+/* Phân quyền hiển thị theo chế độ USER / ADMIN */
+body:not(.is-admin) #sheet-status-badge,
+body:not(.is-admin) #btn-sync-now,
+body:not(.is-admin) #btn-open-sheet-modal,
+body:not(.is-admin) .admin-only {
+  display: none !important;
+}
+
+body.is-admin .user-only {
   display: none !important;
 }
 
 .cloud-status-badge {
-  display: none !important;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  background: var(--bg-card-subtle);
+  border: 1px solid var(--border-color);
+  padding: 0.35rem 0.7rem;
+  border-radius: var(--radius-full);
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-muted);
 }
 
 .status-dot {
@@ -1173,5 +1187,319 @@ body {
   .btn-delete-row {
     padding: 3px 1px;
     font-size: 0.95rem;
+  }
+}
+
+/* ==========================================================================
+   PHÂN QUYỀN ADMIN / USER UI STYLES
+   ========================================================================== */
+.btn-admin-login {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.42rem 0.75rem;
+  background: var(--bg-card-subtle);
+  color: var(--text-muted);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  font-family: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: var(--transition);
+  white-space: nowrap;
+}
+
+.btn-admin-login:hover {
+  background: var(--primary-light);
+  color: var(--primary);
+  border-color: #c7d2fe;
+}
+
+.btn-admin-login:active {
+  transform: scale(0.97);
+}
+
+.admin-mode-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.32rem 0.75rem;
+  border-radius: var(--radius-full);
+  background: linear-gradient(135deg, #059669 0%, #10b981 100%);
+  color: #ffffff;
+  font-size: 0.75rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  box-shadow: 0 2px 8px rgba(16, 185, 129, 0.28);
+  white-space: nowrap;
+}
+
+.admin-mode-badge .admin-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.3);
+}
+
+.admin-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem;
+  margin-bottom: 1rem;
+  border-radius: var(--radius-md);
+  background: linear-gradient(135deg, #ecfdf5 0%, #eef2ff 100%);
+  border: 1px solid #a7f3d0;
+}
+
+.admin-toolbar-info {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+}
+
+.admin-toolbar-title {
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: #065f46;
+}
+
+.admin-toolbar-desc {
+  font-size: 0.76rem;
+  color: var(--text-muted);
+}
+
+/* Cột thao tác Admin trong bảng */
+.col-admin-actions {
+  width: 82px;
+  min-width: 78px;
+  max-width: 88px;
+  text-align: center;
+  padding: 6px 3px !important;
+}
+
+.admin-row-actions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.btn-row-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-color);
+  background: var(--bg-card);
+  cursor: pointer;
+  font-size: 0.88rem;
+  transition: var(--transition);
+  padding: 0;
+}
+
+.btn-edit-row:hover {
+  background: var(--primary-light);
+  border-color: var(--primary);
+  transform: translateY(-1px);
+}
+
+.btn-row-action.btn-delete-row {
+  color: var(--danger);
+  border-color: #fecaca;
+  background: #fff5f5;
+  font-size: 0.88rem;
+}
+
+.btn-row-action.btn-delete-row:hover {
+  background: var(--danger);
+  border-color: var(--danger);
+  color: #ffffff;
+  transform: translateY(-1px);
+}
+
+/* Modal đăng nhập Admin */
+.admin-login-dialog {
+  max-width: 400px;
+}
+
+.login-modal-heading {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+}
+
+.login-modal-icon {
+  width: 38px;
+  height: 38px;
+  border-radius: var(--radius-md);
+  background: var(--primary-light);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.15rem;
+}
+
+.login-modal-sub {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  margin-top: 0.1rem;
+}
+
+.password-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.password-input-wrap .form-control {
+  width: 100%;
+  padding-right: 2.6rem;
+}
+
+.btn-toggle-password {
+  position: absolute;
+  right: 0.45rem;
+  background: transparent;
+  border: none;
+  color: var(--text-muted);
+  cursor: pointer;
+  padding: 0.35rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-sm);
+  transition: var(--transition);
+}
+
+.btn-toggle-password:hover {
+  color: var(--primary);
+  background: var(--bg-card-subtle);
+}
+
+.login-error-alert {
+  padding: 0.65rem 0.85rem;
+  border-radius: var(--radius-sm);
+  background: var(--danger-light);
+  border: 1px solid #fecaca;
+  color: #b91c1c;
+  font-size: 0.84rem;
+  font-weight: 600;
+}
+
+/* Preview Boss khi Thêm / Sửa */
+.member-preview-box {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  padding: 0.6rem 0.85rem;
+  background: var(--bg-card-subtle);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  font-size: 0.84rem;
+}
+
+.preview-label {
+  color: var(--text-muted);
+}
+
+.preview-tag {
+  margin-left: auto;
+  padding: 0.15rem 0.5rem;
+  border-radius: var(--radius-full);
+  background: var(--tag-bg);
+  border: 1px solid var(--tag-border);
+  color: var(--tag-text);
+  font-family: monospace;
+  font-weight: 700;
+  font-size: 0.78rem;
+}
+
+/* Footer Modal cài đặt Sheet */
+.sheet-modal-footer {
+  justify-content: space-between;
+  align-items: center;
+}
+
+.sheet-modal-footer-right {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.section-desc {
+  font-size: 0.85rem;
+  color: var(--text-muted);
+}
+
+@media (max-width: 640px) {
+  .btn-admin-login {
+    padding: 0.28rem 0.55rem;
+    font-size: 0.74rem;
+  }
+
+  .admin-mode-badge {
+    padding: 0.24rem 0.55rem;
+    font-size: 0.7rem;
+  }
+
+  .admin-toolbar {
+    padding: 0.55rem 0.65rem;
+    margin-bottom: 0.5rem;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+
+  .admin-toolbar-desc {
+    display: none;
+  }
+
+  .col-admin-actions {
+    width: 66px !important;
+    min-width: 64px !important;
+    max-width: 70px !important;
+    padding: 4px 2px !important;
+  }
+
+  .admin-row-actions {
+    gap: 3px;
+  }
+
+  .btn-row-action {
+    width: 28px;
+    height: 28px;
+    font-size: 0.8rem;
+  }
+
+  body.is-admin .col-check {
+    width: 92px !important;
+    min-width: 88px !important;
+    max-width: 96px !important;
+  }
+
+  body.is-admin .col-time {
+    width: 76px !important;
+    min-width: 72px !important;
+    max-width: 80px !important;
+  }
+
+  body.is-admin .time-badge {
+    font-size: 0.68rem !important;
+    padding: 4px 1px !important;
+  }
+
+  .sheet-modal-footer {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+
+  .sheet-modal-footer-right {
+    justify-content: flex-end;
   }
 }

@@ -428,6 +428,19 @@ function doGet(e) {
       return createJsonResponse({ status: 'error', message: 'Invalid row parameter' });
     }
 
+    // 5b. CẬP NHẬT TÊN / MÃ BOSS TRÊN SHEET (ADMIN)
+    if (action === 'updateMember') {
+      var oldName = params.oldName || '';
+      var updatedName = params.newName || params.name || '';
+      var editRow = parseInt(params.row, 10);
+      var editRowsStr = params.rows || '';
+      if (updatedName) {
+        updateMemberInSheet(ss, oldName, updatedName, editRow, editRowsStr, sheetName);
+        return createJsonResponse({ status: 'success', updated: true, message: 'Member updated' });
+      }
+      return createJsonResponse({ status: 'error', message: 'Missing newName parameter' });
+    }
+
     // 6. ĐỌC DỮ LIỆU ĐIỂM DANH (CÓ CACHESERVICE TỐI ƯU THEO SHEET)
     var bypassCache = params.noCache === '1' || params.noCache === 'true';
     var sheetData = readSheetDataCached(ss, bypassCache, sheetName);
@@ -503,6 +516,17 @@ function doPost(e) {
       if (rowToDelete && rowToDelete >= 2) {
         deleteMemberFromSheet(ss, rowToDelete, sheetName);
         return createJsonResponse({ status: 'success', message: 'Member deleted' });
+      }
+    }
+
+    if (action === 'updateMember') {
+      var oldName = data.oldName || '';
+      var updatedName = data.newName || data.name || '';
+      var editRow = parseInt(data.row, 10);
+      var editRowsStr = data.rows || '';
+      if (updatedName) {
+        updateMemberInSheet(ss, oldName, updatedName, editRow, editRowsStr, sheetName);
+        return createJsonResponse({ status: 'success', updated: true, message: 'Member updated' });
       }
     }
 
@@ -690,6 +714,49 @@ function deleteMemberFromSheet(ss, rowNumber, sheetName) {
     var sheet = getTargetSheet(ss, sheetName);
     if (rowNumber >= 2 && rowNumber <= sheet.getLastRow()) {
       sheet.deleteRow(rowNumber);
+      SpreadsheetApp.flush();
+      invalidateCache(sheet.getName());
+    }
+  });
+}
+
+function updateMemberInSheet(ss, oldName, newName, rowNumber, rowsStr, sheetName) {
+  return withScriptLock(function () {
+    var sheet = getTargetSheet(ss, sheetName);
+    var lastRow = sheet.getLastRow();
+    if (lastRow < 2 || !newName) return;
+
+    var cols = getColumnMap(sheet);
+    var bossColIdx = cols.bossCol - 1;
+    var range = sheet.getRange(2, cols.bossCol, lastRow - 1, 1);
+    var values = range.getValues();
+    var hasChanges = false;
+
+    if (oldName) {
+      var targetOld = String(oldName).trim().toLowerCase();
+      for (var i = 0; i < values.length; i++) {
+        var cur = String(values[i][0] || '').trim().toLowerCase();
+        if (cur === targetOld) {
+          values[i][0] = newName;
+          hasChanges = true;
+        }
+      }
+    } else if (rowsStr) {
+      var rowsArr = String(rowsStr).split(',');
+      for (var r = 0; r < rowsArr.length; r++) {
+        var rNum = parseInt(rowsArr[r], 10);
+        if (rNum >= 2 && rNum <= lastRow) {
+          values[rNum - 2][0] = newName;
+          hasChanges = true;
+        }
+      }
+    } else if (rowNumber && rowNumber >= 2 && rowNumber <= lastRow) {
+      values[rowNumber - 2][0] = newName;
+      hasChanges = true;
+    }
+
+    if (hasChanges) {
+      range.setValues(values);
       SpreadsheetApp.flush();
       invalidateCache(sheet.getName());
     }
