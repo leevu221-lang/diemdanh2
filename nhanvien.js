@@ -594,7 +594,49 @@
     queueSyncAction(item);
   }
 
+  function promptCheckAll() {
+    const activeList = getActiveList();
+    if (activeList.length === 0) {
+      showToast('Danh sách Nhân Viên hiện đang trống!', 'info');
+      return;
+    }
+
+    const uncheckedCount = activeList.filter(item => !item.isChecked).length;
+    const totalCount = activeList.length;
+    const modal = document.getElementById('check-all-modal');
+
+    if (modal) {
+      const summaryEl = document.getElementById('check-all-summary');
+      if (summaryEl) {
+        summaryEl.textContent = `${uncheckedCount}/${totalCount} Nhân Viên đang Chưa Check`;
+      }
+      modal.classList.add('open');
+      const cancelBtn = document.getElementById('btn-cancel-check-all');
+      if (cancelBtn) cancelBtn.focus();
+      return;
+    }
+
+    if (!confirm(`Bạn có chắc chắn muốn CHECK TẤT CẢ danh sách Nhân Viên (${uncheckedCount}/${totalCount} chưa check) không?`)) {
+      return;
+    }
+    executeCheckAll();
+  }
+
+  function closeCheckAllModal() {
+    const modal = document.getElementById('check-all-modal');
+    if (modal) modal.classList.remove('open');
+  }
+
+  function confirmCheckAll() {
+    closeCheckAllModal();
+    executeCheckAll();
+  }
+
   function checkAll() {
+    promptCheckAll();
+  }
+
+  function executeCheckAll() {
     const activeList = getActiveList();
     if (activeList.length === 0) return;
 
@@ -886,7 +928,16 @@
     if (searchInput) searchInput.addEventListener('input', renderTable);
 
     const btnCheckAll = document.getElementById('btn-check-all');
-    if (btnCheckAll) btnCheckAll.addEventListener('click', checkAll);
+    if (btnCheckAll) btnCheckAll.addEventListener('click', promptCheckAll);
+
+    const btnCloseCheckAll = document.getElementById('btn-close-check-all-modal');
+    if (btnCloseCheckAll) btnCloseCheckAll.addEventListener('click', closeCheckAllModal);
+
+    const btnCancelCheckAll = document.getElementById('btn-cancel-check-all');
+    if (btnCancelCheckAll) btnCancelCheckAll.addEventListener('click', closeCheckAllModal);
+
+    const btnConfirmCheckAll = document.getElementById('btn-confirm-check-all');
+    if (btnConfirmCheckAll) btnConfirmCheckAll.addEventListener('click', confirmCheckAll);
 
     const btnUncheckAll = document.getElementById('btn-uncheck-all');
     if (btnUncheckAll) btnUncheckAll.addEventListener('click', promptUncheckAll);
@@ -901,6 +952,9 @@
     if (btnConfirmUncheckAll) btnConfirmUncheckAll.addEventListener('click', confirmUncheckAll);
 
     window.addEventListener('click', (e) => {
+      if (e.target && e.target.id === 'check-all-modal') {
+        closeCheckAllModal();
+      }
       if (e.target && e.target.id === 'uncheck-all-modal') {
         closeUncheckAllModal();
       }
@@ -908,6 +962,7 @@
 
     window.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
+        closeCheckAllModal();
         closeUncheckAllModal();
       }
     });

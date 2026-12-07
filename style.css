@@ -838,6 +838,18 @@ body.is-admin .user-only {
   border-left: 4px solid var(--danger);
 }
 
+.confirm-primary-highlight {
+  background: var(--primary-light);
+  padding: 0.75rem 1rem;
+  border-radius: var(--radius-sm);
+  font-weight: 700;
+  color: var(--text-main);
+  margin: 0.75rem 0;
+  border-left: 4px solid var(--primary);
+}
+
+.text-primary-brand { color: var(--primary); }
+
 .modal-footer {
   display: flex;
   justify-content: flex-end;
