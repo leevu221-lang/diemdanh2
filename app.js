@@ -818,7 +818,49 @@
     }
   }
 
+  function promptUncheckAll() {
+    const activeList = getActiveList();
+    if (activeList.length === 0) {
+      showToast('Danh sách BOSS hiện đang trống!', 'info');
+      return;
+    }
+
+    const checkedCount = activeList.filter(item => item.isChecked).length;
+    const totalCount = activeList.length;
+    const modal = document.getElementById('uncheck-all-modal');
+
+    if (modal) {
+      const summaryEl = document.getElementById('uncheck-all-summary');
+      if (summaryEl) {
+        summaryEl.textContent = `${checkedCount}/${totalCount} BOSS đang Đã Check`;
+      }
+      modal.classList.add('open');
+      const cancelBtn = document.getElementById('btn-cancel-uncheck-all');
+      if (cancelBtn) cancelBtn.focus();
+      return;
+    }
+
+    if (!confirm(`Bạn có chắc chắn muốn BỎ CHECK toàn bộ danh sách BOSS (${checkedCount}/${totalCount} đã check) không?`)) {
+      return;
+    }
+    executeUncheckAll();
+  }
+
+  function closeUncheckAllModal() {
+    const modal = document.getElementById('uncheck-all-modal');
+    if (modal) modal.classList.remove('open');
+  }
+
+  function confirmUncheckAll() {
+    closeUncheckAllModal();
+    executeUncheckAll();
+  }
+
   function uncheckAll() {
+    promptUncheckAll();
+  }
+
+  function executeUncheckAll() {
     const activeList = getActiveList();
     if (activeList.length === 0) return;
 
@@ -1517,8 +1559,15 @@
     if (searchInput) searchInput.addEventListener('input', renderTable);
 
     document.getElementById('btn-check-all').addEventListener('click', checkAll);
-    document.getElementById('btn-uncheck-all').addEventListener('click', uncheckAll);
+    document.getElementById('btn-uncheck-all').addEventListener('click', promptUncheckAll);
     document.getElementById('btn-copy-uncheck-tags').addEventListener('click', copyUncheckedTags);
+
+    const btnCloseUncheckAll = document.getElementById('btn-close-uncheck-all-modal');
+    if (btnCloseUncheckAll) btnCloseUncheckAll.addEventListener('click', closeUncheckAllModal);
+    const btnCancelUncheckAll = document.getElementById('btn-cancel-uncheck-all');
+    if (btnCancelUncheckAll) btnCancelUncheckAll.addEventListener('click', closeUncheckAllModal);
+    const btnConfirmUncheckAll = document.getElementById('btn-confirm-uncheck-all');
+    if (btnConfirmUncheckAll) btnConfirmUncheckAll.addEventListener('click', confirmUncheckAll);
 
     // Sự kiện Đăng nhập / Đăng xuất Admin
     const btnAdminLogin = document.getElementById('btn-admin-login');
@@ -1578,6 +1627,7 @@
         closeLoginModal();
         closeModal();
         closeDeleteModal();
+        closeUncheckAllModal();
         closeSheetModal();
       }
     });
@@ -1587,6 +1637,7 @@
         closeLoginModal();
         closeModal();
         closeDeleteModal();
+        closeUncheckAllModal();
         closeSheetModal();
       }
     });

@@ -27,7 +27,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 
-  <link rel="stylesheet" href="style.css?v=20260912_nhanvien_v1">
+  <link rel="stylesheet" href="style.css?v=20261207_confirm_uncheck_v1">
 </head>
 <body>
   <div class="app-container">
@@ -207,6 +207,25 @@
       </div>
     </div>
 
+    <!-- MODAL XÁC NHẬN BỎ CHECK TOÀN BỘ -->
+    <div class="modal-backdrop" id="uncheck-all-modal" role="dialog" aria-modal="true" aria-labelledby="uncheck-all-modal-title">
+      <div class="modal-dialog modal-dialog-sm">
+        <div class="modal-header">
+          <h3 class="modal-title text-danger" id="uncheck-all-modal-title">Xác Nhận Bỏ Check</h3>
+          <button type="button" class="modal-close" id="btn-close-uncheck-all-modal" aria-label="Đóng">&times;</button>
+        </div>
+        <div class="modal-body">
+          <p>Bạn có chắc chắn muốn bỏ check toàn bộ danh sách Nhân Viên không?</p>
+          <p class="delete-store-highlight" id="uncheck-all-summary">...</p>
+          <p class="text-muted small">Thao tác này sẽ đặt lại toàn bộ trạng thái về "Chưa Check" và xoá giờ check.</p>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" id="btn-cancel-uncheck-all">Huỷ</button>
+          <button type="button" class="btn btn-danger" id="btn-confirm-uncheck-all">Xác Nhận Bỏ Check</button>
+        </div>
+      </div>
+    </div>
+
     <!-- MODAL CẤU HÌNH GOOGLE SHEETS -->
     <div class="modal-backdrop" id="sheet-modal">
       <div class="modal-dialog">
@@ -231,7 +250,7 @@
     <div class="toast-container" id="toast-container"></div>
   </div>
 
-  <script src="sheet-config.js?v=20260913_time_v1"></script>
-  <script src="nhanvien.js?v=20260913_time_v1"></script>
+  <script src="sheet-config.js?v=20261207_confirm_uncheck_v1"></script>
+  <script src="nhanvien.js?v=20261207_confirm_uncheck_v1"></script>
 </body>
 </html>

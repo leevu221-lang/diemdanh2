@@ -625,7 +625,49 @@
     }
   }
 
+  function promptUncheckAll() {
+    const activeList = getActiveList();
+    if (activeList.length === 0) {
+      showToast('Danh sách Nhân Viên hiện đang trống!', 'info');
+      return;
+    }
+
+    const checkedCount = activeList.filter(item => item.isChecked).length;
+    const totalCount = activeList.length;
+    const modal = document.getElementById('uncheck-all-modal');
+
+    if (modal) {
+      const summaryEl = document.getElementById('uncheck-all-summary');
+      if (summaryEl) {
+        summaryEl.textContent = `${checkedCount}/${totalCount} Nhân Viên đang Đã Check`;
+      }
+      modal.classList.add('open');
+      const cancelBtn = document.getElementById('btn-cancel-uncheck-all');
+      if (cancelBtn) cancelBtn.focus();
+      return;
+    }
+
+    if (!confirm(`Bạn có chắc chắn muốn BỎ CHECK toàn bộ danh sách Nhân Viên (${checkedCount}/${totalCount} đã check) không?`)) {
+      return;
+    }
+    executeUncheckAll();
+  }
+
+  function closeUncheckAllModal() {
+    const modal = document.getElementById('uncheck-all-modal');
+    if (modal) modal.classList.remove('open');
+  }
+
+  function confirmUncheckAll() {
+    closeUncheckAllModal();
+    executeUncheckAll();
+  }
+
   function uncheckAll() {
+    promptUncheckAll();
+  }
+
+  function executeUncheckAll() {
     const activeList = getActiveList();
     if (activeList.length === 0) return;
 
@@ -847,7 +889,28 @@
     if (btnCheckAll) btnCheckAll.addEventListener('click', checkAll);
 
     const btnUncheckAll = document.getElementById('btn-uncheck-all');
-    if (btnUncheckAll) btnUncheckAll.addEventListener('click', uncheckAll);
+    if (btnUncheckAll) btnUncheckAll.addEventListener('click', promptUncheckAll);
+
+    const btnCloseUncheckAll = document.getElementById('btn-close-uncheck-all-modal');
+    if (btnCloseUncheckAll) btnCloseUncheckAll.addEventListener('click', closeUncheckAllModal);
+
+    const btnCancelUncheckAll = document.getElementById('btn-cancel-uncheck-all');
+    if (btnCancelUncheckAll) btnCancelUncheckAll.addEventListener('click', closeUncheckAllModal);
+
+    const btnConfirmUncheckAll = document.getElementById('btn-confirm-uncheck-all');
+    if (btnConfirmUncheckAll) btnConfirmUncheckAll.addEventListener('click', confirmUncheckAll);
+
+    window.addEventListener('click', (e) => {
+      if (e.target && e.target.id === 'uncheck-all-modal') {
+        closeUncheckAllModal();
+      }
+    });
+
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        closeUncheckAllModal();
+      }
+    });
 
     const btnCopyUncheck = document.getElementById('btn-copy-uncheck-tags');
     if (btnCopyUncheck) btnCopyUncheck.addEventListener('click', copyUncheckedTags);
