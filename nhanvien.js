@@ -739,6 +739,46 @@
     }
   }
 
+  function captureAttendanceSnapshot() {
+    if (!window.AttendanceSnapshot) {
+      showToast('Không thể khởi tạo trình chụp ảnh. Vui lòng tải lại trang.', 'danger');
+      return;
+    }
+
+    const activeList = getActiveList();
+    if (activeList.length === 0) {
+      showToast('Danh sách Nhân Viên hiện đang trống!', 'info');
+      return;
+    }
+
+    const searchInput = document.getElementById('search-input');
+    const rawKeyword = searchInput ? searchInput.value.trim() : '';
+    const searchTerm = rawKeyword.toLowerCase();
+
+    const filtered = searchTerm
+      ? activeList.filter(item => {
+          const matchName = String(item.name || '').toLowerCase().includes(searchTerm);
+          const matchTag = extractTag(item.name).toLowerCase().includes(searchTerm);
+          return matchName || matchTag;
+        })
+      : activeList;
+
+    if (filtered.length === 0) {
+      showToast('Không có Nhân Viên phù hợp để chụp ảnh!', 'info');
+      return;
+    }
+
+    window.AttendanceSnapshot.captureAndPreview({
+      items: filtered,
+      title: 'BẢNG ĐIỂM DANH NHÂN VIÊN',
+      subtitle: 'Bản 2 • Danh sách Nhân Viên',
+      nameColumnLabel: 'NHÂN VIÊN',
+      filterKeyword: rawKeyword,
+      roomSlug: 'diemdanh2_nhan_vien',
+      footerLabel: 'Hệ thống Điểm Danh Nhân Viên (Bản 2) · Đồng bộ Google Sheets'
+    }, showToast);
+  }
+
   // ==========================================================================
   // 10. COPY TAG TÊN VÀO CLIPBOARD (DÁN ZALO MỖI NGƯỜI 1 DÒNG \N)
   // ==========================================================================
@@ -958,17 +998,28 @@
       if (e.target && e.target.id === 'uncheck-all-modal') {
         closeUncheckAllModal();
       }
+      if (e.target && e.target.id === 'snapshot-modal' && window.AttendanceSnapshot) {
+        window.AttendanceSnapshot.closeSnapshotModal();
+      }
     });
 
     window.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
         closeCheckAllModal();
         closeUncheckAllModal();
+        if (window.AttendanceSnapshot) window.AttendanceSnapshot.closeSnapshotModal();
       }
     });
 
     const btnCopyUncheck = document.getElementById('btn-copy-uncheck-tags');
     if (btnCopyUncheck) btnCopyUncheck.addEventListener('click', copyUncheckedTags);
+
+    const btnCapture = document.getElementById('btn-capture-snapshot');
+    if (btnCapture) btnCapture.addEventListener('click', captureAttendanceSnapshot);
+
+    if (window.AttendanceSnapshot) {
+      window.AttendanceSnapshot.bindModalEvents(showToast);
+    }
 
     const btnSyncNow = document.getElementById('btn-sync-now');
     if (btnSyncNow) btnSyncNow.addEventListener('click', () => checkAndSyncGoogleSheet(true, false));

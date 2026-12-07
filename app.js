@@ -933,6 +933,46 @@
     }
   }
 
+  function captureAttendanceSnapshot() {
+    if (!window.AttendanceSnapshot) {
+      showToast('Không thể khởi tạo trình chụp ảnh. Vui lòng tải lại trang.', 'error');
+      return;
+    }
+
+    const activeList = getActiveList();
+    if (activeList.length === 0) {
+      showToast('Danh sách BOSS hiện đang trống, không có dữ liệu để chụp ảnh!', 'info');
+      return;
+    }
+
+    const searchInput = document.getElementById('search-input');
+    const rawKeyword = searchInput ? searchInput.value.trim() : '';
+    const searchTerm = rawKeyword.toLowerCase();
+
+    const filtered = searchTerm
+      ? activeList.filter(item => {
+          const matchName = String(item.name || '').toLowerCase().includes(searchTerm);
+          const matchTag = extractTag(item.name).toLowerCase().includes(searchTerm);
+          return matchName || matchTag;
+        })
+      : activeList;
+
+    if (filtered.length === 0) {
+      showToast('Không có Boss phù hợp để chụp ảnh!', 'info');
+      return;
+    }
+
+    window.AttendanceSnapshot.captureAndPreview({
+      items: filtered,
+      title: 'BẢNG ĐIỂM DANH BOSS',
+      subtitle: 'Bản 2 • DanhSach_SieuThi',
+      nameColumnLabel: 'BOSS',
+      filterKeyword: rawKeyword,
+      roomSlug: 'diemdanh2',
+      footerLabel: 'Hệ thống Điểm Danh BOSS (Bản 2) · Đồng bộ Google Sheets'
+    }, showToast);
+  }
+
   // ==========================================================================
   // 12. COPY TAG TÊN VÀO CLIPBOARD
   // ==========================================================================
@@ -1604,6 +1644,12 @@
     document.getElementById('btn-uncheck-all').addEventListener('click', promptUncheckAll);
     document.getElementById('btn-copy-uncheck-tags').addEventListener('click', copyUncheckedTags);
 
+    const btnCapture = document.getElementById('btn-capture-snapshot');
+    if (btnCapture) btnCapture.addEventListener('click', captureAttendanceSnapshot);
+    if (window.AttendanceSnapshot) {
+      window.AttendanceSnapshot.bindModalEvents(showToast);
+    }
+
     const btnCloseCheckAll = document.getElementById('btn-close-check-all-modal');
     if (btnCloseCheckAll) btnCloseCheckAll.addEventListener('click', closeCheckAllModal);
     const btnCancelCheckAll = document.getElementById('btn-cancel-check-all');
@@ -1678,6 +1724,7 @@
         closeDeleteModal();
         closeCheckAllModal();
         closeUncheckAllModal();
+        if (window.AttendanceSnapshot) window.AttendanceSnapshot.closeSnapshotModal();
         closeSheetModal();
       }
     });
@@ -1689,6 +1736,7 @@
         closeDeleteModal();
         closeCheckAllModal();
         closeUncheckAllModal();
+        if (window.AttendanceSnapshot) window.AttendanceSnapshot.closeSnapshotModal();
         closeSheetModal();
       }
     });

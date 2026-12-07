@@ -27,7 +27,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 
-  <link rel="stylesheet" href="style.css?v=20261207_confirm_check_v2">
+  <link rel="stylesheet" href="style.css?v=20261207_snapshot_v3">
 </head>
 <body>
   <div class="app-container">
@@ -136,6 +136,10 @@
 
           <button class="btn btn-warning" id="btn-copy-uncheck-tags" title="Copy danh sách @tag của các Boss chưa điểm danh để nhắc nhở trên Zalo">
             📢 Copy Tag Chưa Check
+          </button>
+
+          <button class="btn btn-success" id="btn-capture-snapshot" title="Chụp ảnh bảng điểm danh độ nét cao để gửi Zalo hoặc tải xuống">
+            📷 Chụp Ảnh
           </button>
         </div>
       </div>
@@ -354,12 +358,38 @@
       </div>
     </div>
 
+    <!-- MODAL XEM TRƯỚC & TẢI ẢNH CHỤP BẢNG ĐIỂM DANH -->
+    <div class="modal-backdrop" id="snapshot-modal" role="dialog" aria-modal="true" aria-labelledby="snapshot-modal-title">
+      <div class="modal-dialog modal-dialog-lg">
+        <div class="modal-header">
+          <div>
+            <h3 class="modal-title" id="snapshot-modal-title">Ảnh Chụp Bảng Điểm Danh</h3>
+            <p class="text-muted small">Ảnh độ nét cao (2x Retina) • Dán thẳng vào Zalo hoặc tải xuống</p>
+          </div>
+          <button type="button" class="modal-close" id="btn-close-snapshot-modal" aria-label="Đóng">&times;</button>
+        </div>
+        <div class="modal-body snapshot-preview-body">
+          <img id="snapshot-preview-img" class="snapshot-preview-img" src="" alt="Ảnh chụp Bảng Điểm Danh BOSS">
+        </div>
+        <div class="modal-footer snapshot-modal-footer">
+          <p class="snapshot-footer-hint">Trên điện thoại: nhấn <strong>Chia Sẻ</strong> hoặc nhấn giữ trực tiếp vào ảnh để lưu.</p>
+          <div class="snapshot-footer-actions">
+            <button type="button" class="btn btn-secondary" id="btn-copy-snapshot">Sao Chép Ảnh</button>
+            <button type="button" class="btn btn-secondary" id="btn-share-snapshot">Chia Sẻ</button>
+            <button type="button" class="btn btn-primary" id="btn-download-snapshot">Tải Ảnh PNG</button>
+            <button type="button" class="btn btn-secondary" id="btn-close-snapshot-modal-btn">Đóng</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
     <!-- TOAST THÔNG BÁO -->
     <div class="toast-container" id="toast-container"></div>
   </div>
 
-  <script src="sheet-config.js?v=20261207_confirm_check_v2"></script>
-  <script src="auth.js?v=20261207_confirm_check_v2"></script>
-  <script src="app.js?v=20261207_confirm_check_v2"></script>
+  <script src="sheet-config.js?v=20261207_snapshot_v3"></script>
+  <script src="auth.js?v=20261207_snapshot_v3"></script>
+  <script src="snapshot.js?v=20261207_snapshot_v3"></script>
+  <script src="app.js?v=20261207_snapshot_v3"></script>
 </body>
 </html>
